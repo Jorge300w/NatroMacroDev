@@ -1,0 +1,31 @@
+name: Validate scripts
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      # loads each script with the bundled AutoHotkey without running it, which catches syntax and #Include errors
+      - name: Check syntax
+        shell: pwsh
+        run: |
+          $failed = $false
+          foreach ($script in Get-ChildItem submacros\*.ahk) {
+            $out = "$env:RUNNER_TEMP\out.txt"; $err = "$env:RUNNER_TEMP\err.txt"
+            $p = Start-Process submacros\AutoHotkey32.exe -ArgumentList '/script', '/ErrorStdOut=UTF-8', '/Validate', "`"$($script.FullName)`"" -RedirectStandardOutput $out -RedirectStandardError $err -PassThru
+            $null = $p.Handle # needed for ExitCode to be available
+            if (!$p.WaitForExit(60000)) { $p.Kill(); Write-Host "::error::$($script.Name) timed out"; $failed = $true; continue }
+            if ($p.ExitCode -ne 0) { Write-Host "::error::$($script.Name) is invalid"; Get-Content $out, $err; $failed = $true }
+            else { Write-Host "$($script.Name) OK" }
+          }
+          if ($failed) { exit 1 }
