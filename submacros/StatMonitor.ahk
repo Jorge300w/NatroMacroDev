@@ -20,6 +20,7 @@ You should have received a copy of the license along with Natro Macro. If not, p
 #Include "Roblox.ahk"
 #Include "DurationFromSeconds.ahk"
 #Include "nowUnix.ahk"
+#Include "ErrorHandling.ahk"
 
 #Warn VarUnset, Off
 

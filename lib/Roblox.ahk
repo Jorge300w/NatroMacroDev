@@ -37,6 +37,11 @@ GetRobloxHWND()
 		return 0
 }
 
+; Returns: WinTitle criteria that match only the game window
+; 'Roblox' alone also matches e.g. a browser tab or folder with Roblox in its title
+; Uses WinGetList because WinExist would change the caller's last found window
+GetRobloxTitle() => "Roblox ahk_exe " (WinGetList("Roblox ahk_exe RobloxPlayerBeta.exe").Length ? "RobloxPlayerBeta.exe" : "ApplicationFrameHost.exe")
+
 ; Finds the y-offset of GUI elements in the current Roblox window
 ; Image is specific to BSS but can be altered for use in other games
 ; Optionally takes a known window handle to skip GetRobloxHWND call
@@ -54,7 +59,7 @@ GetYOffset(hwnd?, &fail?)
 	}
 	else if WinExist("ahk_id " hwnd)
 	{
-		try WinActivate "Roblox"
+		try WinActivate GetRobloxTitle()
 		GetRobloxClientPos(hwnd)
 		pBMScreen := Gdip_BitmapFromScreen(windowX+windowWidth//2 "|" windowY "|60|100")
 
@@ -91,7 +96,7 @@ GetYOffset(hwnd?, &fail?)
 ActivateRoblox()
 {
 	try
-		WinActivate "Roblox"
+		WinActivate GetRobloxTitle()
 	catch
 		return 0
 	else

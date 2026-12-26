@@ -114,6 +114,8 @@ OnMessage(0x0020, nm_WM_SETCURSOR)
 ; set version identifier
 VersionID := "1.1.2"
 
+HeartbeatMuted := 0, CurrentTask := ""
+
 ;initial load warnings
 if (A_ScreenDPI != 96)
 	MsgBox "
@@ -2226,7 +2228,7 @@ nm_GetRobloxUWPPath()
 		}
 	}
 }
-nm_GetRobloxWebPath() => RegRead("HKCR\roblox\shell\open\command")
+nm_GetRobloxWebPath() => RegRead("HKCR\roblox\shell\open\command", , "")
 
 RobloxTypes := {
 	UWP: "UWP Version",
@@ -2313,7 +2315,7 @@ nm_MsgBoxIncorrectRobloxSettings()
 	)
 
 	GuiClose(*){
-		if (IsSet(IncSettingsGui) && IsObject(AFBGIncSettingsGuiui))
+		if (IsSet(IncSettingsGui) && IsObject(IncSettingsGui))
 			IncSettingsGui.Destroy(), IncSettingsGui := ""
 	}
 	GuiClose()
@@ -4289,8 +4291,8 @@ nm_TabSettingsLock(){
 	MainGui["CMRight"].Enabled := 0
 	MainGui["ConvertMins"].Enabled := 0
 	MainGui["DisableToolUse"].Enabled := 0
-	MainGui["AnnounceGuidingStar"].Enabled := 0
-	MainGui["HideErrors"].Enabled := 0
+	try MainGui["AnnounceGuidingStar"].Enabled := 0 ; only exists while the Advanced tab is enabled
+	try MainGui["HideErrors"].Enabled := 0 ; only exists while the Advanced tab is enabled
 	MainGui["NewWalk"].Enabled := 0
 	MainGui["HiveSlot"].Enabled := 0
 	MainGui["HiveBees"].Enabled := 0
@@ -4333,8 +4335,8 @@ nm_TabSettingsUnLock(){
 	if (ConvertBalloon="every")
 		MainGui["ConvertMins"].Enabled := 1
 	MainGui["DisableToolUse"].Enabled := 1
-	MainGui["AnnounceGuidingStar"].Enabled := 1
-	MainGui["HideErrors"].Enabled := 1
+	try MainGui["AnnounceGuidingStar"].Enabled := 1 ; only exists while the Advanced tab is enabled
+	try MainGui["HideErrors"].Enabled := 1 ; only exists while the Advanced tab is enabled
 	MainGui["NewWalk"].Enabled := 1
 	MainGui["HiveSlot"].Enabled := 1
 	MainGui["HiveBees"].Enabled := 1
@@ -8845,7 +8847,14 @@ nm_DebugLogGUI(*){
 	DebugLogGui.Add("CheckBox", "x10 y6 vDebugLogEnabled Checked" DebugLogEnabled, "Enable Debug Logging").OnEvent("Click", nm_DebugLogCheck)
 	DebugLogGui.Add("Button", "xp+140 y5 h16", "Go To File").OnEvent("Click", (*) => Run('explorer.exe /e, /n, /select,"' A_WorkingDir '\settings\debug_log.txt"'))
 	DebugLogGui.Add("Button", "x10 yp+20 hp w200", "Copy Logs (" DebugHotkey ")").OnEvent("Click", nm_copyDebugLog)
-	DebugLogGui.Show("w210 h36")
+	DebugLogGui.Add("Button", "x10 yp+20 hp w200", "Open Error Log").OnEvent("Click", nm_OpenErrorLog)
+	DebugLogGui.Show("w210 h66")
+}
+nm_OpenErrorLog(*){
+	if FileExist(ErrorLog.Path)
+		Run 'explorer.exe /e, /n, /select,"' ErrorLog.Path '"'
+	else
+		MsgBox "No errors have been logged!", "Error Log", 0x40040 " T20"
 }
 nm_DebugLogCheck(*){
 	global
@@ -11584,6 +11593,9 @@ nm_copyDebugLog(param:="", *) {
 
 	header("Recent Issues")
 	RecentIssues()
+
+	header("Recent Errors")
+	RecentErrors()
 	'``````'
 	)
 	A_Clipboard := debugReport
@@ -11682,6 +11694,8 @@ nm_copyDebugLog(param:="", *) {
 	RecentIssues(){
 		if (DebugLogEnabled = 0)
 			return '`n<Debugging disabled>'
+		if !FileExist('.\settings\debug_log.txt')
+			return '`n<None>'
 		latestDebuglog := FileRead('.\settings\debug_log.txt')
 		latestLogs := SubStr(latestDebugLog, ((pos := InStr(latestDebuglog, '`n', 0, -1, -250)) ? pos : 1))
 		issues := '', totalissues := 0
@@ -11697,6 +11711,14 @@ nm_copyDebugLog(param:="", *) {
 			return '`n<None>'
 
 		return '`n' issues '`n> Total: ' totalissues
+	}
+	RecentErrors(){
+		if !(errors := ErrorLog.Tail(5))
+			return '`n<None>'
+		text := ''
+		loop parse errors, '`n', '`r' ; the report is sent as JSON by Status.ahk, so it can't have double quotes
+			text .= '`n- ' StrReplace(SubStr(A_LoopField, 1, 250), '"', "'")
+		return text
 	}
 }
 
@@ -11739,7 +11761,7 @@ robloxFPSGui(*) {
 		for robloxtype, xmlpath in Map(RobloxTypes.Web, webxml, RobloxTypes.UWP, uwpxml) {
 			if !xmlpath
 				continue
-			prefix := (robloxtype = RobloxTypes.Web) ? "Web" : "FPS"
+			prefix := (robloxtype = RobloxTypes.Web) ? "Web" : "UWP"
 			newfps := fpsUnlockerGui[prefix "FPSCount"].Value
 			newfpsxml := (newfps = 60) ? "-1" : newfps
 			oldfps := (robloxtype = RobloxTypes.Web) ? webfps : uwpfps
@@ -11761,8 +11783,7 @@ robloxFPSGui(*) {
 					"<int name=`"FramerateCap`">-?\d+</int>",
 					"<int name=`"FramerateCap`">" newfpsxml "</int>"
 				)
-				FileDelete(xmlpath)
-				FileAppend(xml, xmlpath)
+				file := FileOpen(xmlpath, "w"), file.Write(xml), file.Close()
 			}
 			catch {
 				MsgBox(
@@ -11773,7 +11794,7 @@ robloxFPSGui(*) {
 				continue
 			}
 			MsgBox(robloxtype " Roblox FPS limit has been set to " ((newfps = "-1") ? "60" : newfps) "", , 0x40040)
-			%prefix%fps = newfps
+			%prefix%fps := newfps
 		}
 	}
 }
@@ -11783,10 +11804,47 @@ robloxFPSGui(*) {
 nm_Start(){
 	ActivateRoblox()
 	global serverStart := nowUnix()
-	Loop 
-		for i in priorityList
-			(%"nm_" i%)()
+	nm_MainLoop()
+}
+nm_MainLoop(){
+	static task := 0 ; remembered, so that a restarted loop goes on with the next task
+	global CurrentTask
+	try {
+		Loop {
+			task := Mod(task, priorityList.Length) + 1
+			(%"nm_" (CurrentTask := priorityList[task])%)()
+		}
+	} finally {
+		; only reached if a thrown error is ending this thread (logged by ErrorHandling.ahk)
+		; there must be no 'catch' here: it would also end tasks on errors that are normally skipped
+		SetTimer nm_RecoverMainLoop, -500
+	}
 	nm_planter() => (mp_Planter(),ba_planter())
+}
+nm_RecoverMainLoop(){
+	global CurrentTask, HeartbeatMuted
+	static crashes := []
+
+	crashes.Push(now := nowUnix())
+	while (now - crashes[1] > 600)
+		crashes.RemoveAt(1)
+
+	; release anything held by the task that crashed
+	nm_endWalk()
+	SendInput "{" FwdKey " up}{" BackKey " up}{" LeftKey " up}{" RightKey " up}{" SC_Space " up}{" SC_E " up}{F14 up}"
+	Click "Up"
+
+	if (crashes.Length > 5) {
+		; resuming doesn't help, so let Heartbeat.ahk time out and restart both the macro and Roblox
+		nm_setStatus("Error", "Main Loop Crashed " crashes.Length " Times`nRestarting Macro (Task: " CurrentTask ")")
+		HeartbeatMuted := 1
+		return
+	}
+
+	nm_setStatus("Error", "Main Loop Crash in " CurrentTask "`nContinuing with the next task")
+	SetKeyDelay 100+KeyDelay ; thread setting, same as in start()
+	DisconnectCheck()
+	nm_MainLoop()
 }
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -18850,9 +18908,9 @@ CloseRoblox()
 			send "{" SC_Esc "}{" SC_L "}{" SC_Enter "}"
 			SetKeyDelay PrevKeyDelay
 		}
-		try WinClose "Roblox"
+		try WinClose GetRobloxTitle()
 		Sleep 500
-		try WinClose "Roblox"
+		try WinClose GetRobloxTitle()
 		Sleep 4500 ;Delay to prevent Roblox Error Code 264
 	}
 	; kill any remnant processes
@@ -23637,6 +23695,7 @@ start(*){
 
 	;//todo: make startup errors an array
 	
+	priorityList := [] ; the order may have changed since the macro was loaded
 	for i in StrSplit(priorityListNumeric)
 		priorityList.push(defaultPriorityList[i])
 	
@@ -23658,7 +23717,7 @@ start(*){
 
 		if !RemoteStart && !ForceStart {
 			if nm_MsgBoxIncorrectRobloxSettings()
-				(MainGui["StartButton"].Enabled := 1, Hotkey(StartHotkey, "On"), nm_LockTabs(0))
+				return UnlockStartButton()
 		}
 
 		;Touchscreen WARNING @ start
@@ -23695,7 +23754,7 @@ start(*){
 				Disable any non-essential tasks such as quests, bug runs, stingers, etc. Any time away from your gathering field can result in the loss of your field boost."
 				), "WARNING!!", 257 " T30"
 			} else {
-				nm_setstatus("Warning","Automatic Field Boost is ACTIVATED.`nIf you continue the following quantity of items can be used`nDice: " futureGlitter "`nGlitter: " futureGlitter)
+				nm_setstatus("Warning","Automatic Field Boost is ACTIVATED.`nIf you continue the following quantity of items can be used`nDice: " futureDice "`nGlitter: " futureGlitter)
 			}
 		}
 		;Field drift compensation warning
@@ -24129,7 +24188,8 @@ nm_ForceReconnect(wParam, *){
 }
 nm_sendHeartbeat(*){
 	Critical
-	PostSubmacroMessage("Heartbeat", 0x5556, 1)
+	if !HeartbeatMuted ; set when the main loop can't recover, so that Heartbeat.ahk restarts the macro
+		PostSubmacroMessage("Heartbeat", 0x5556, 1)
 	return 0
 }
 nm_backgroundEvent(wParam, lParam, *){

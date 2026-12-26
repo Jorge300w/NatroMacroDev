@@ -655,14 +655,34 @@ bitmaps["moon"] := Gdip_BitmapFromBase64("iVBORw0KGgoAAAANSUhEUgAAACgAAAAoCAMAAA
 
 discordUIDCommands_is_role := strlen(discordUIDCommands) && SubStr(discordUIDCommands, 1, 1) == "&"
 
-Loop
+nm_StatusLoop()
+
+nm_StatusLoop()
 {
-	(status_buffer.Length > 0) && nm_status(status_buffer[1])
-	(Mod(A_Index, 5) = 0) && discord.GetCommands(MainChannelID)
-	(command_buffer.Length > 0) && nm_command(command_buffer[1])
-	(Mod(A_Index, 10) = 0) && nm_honey()
-	((DebugLogEnabled = 1) && (logsize > 8000000)) && nm_TrimLog(4194304) ; trim to 4MiB
-	Sleep 100
+	global status_buffer, command_buffer
+	busy := 0 ; buffer whose first item is being processed
+	try
+	{
+		Loop
+		{
+			if (status_buffer.Length > 0)
+				busy := status_buffer, nm_status(status_buffer[1]), busy := 0
+			(Mod(A_Index, 5) = 0) && discord.GetCommands(MainChannelID)
+			if (command_buffer.Length > 0)
+				busy := command_buffer, nm_command(command_buffer[1]), busy := 0
+			(Mod(A_Index, 10) = 0) && nm_honey()
+			((DebugLogEnabled = 1) && (logsize > 8000000)) && nm_TrimLog(4194304) ; trim to 4MiB
+			Sleep 100
+		}
+	}
+	finally
+	{
+		; only reached if a thrown error is ending this thread (e.g. an invalid response from Discord)
+		; drop the item that caused it, otherwise it would fail again every time
+		if (busy && (busy.Length > 0))
+			busy.RemoveAt(1)
+		SetTimer nm_StatusLoop, -1000
+	}
 }
 
 nm_status(status)
@@ -2163,7 +2183,7 @@ nm_command(command)
 					"color": "5066239",
 					"fields": [{
 						"name": "Current Donation",
-						"value": "' vars["ShrineItem" ShrineRot] '",
+						"value": "' vars["ShrineItem" vars["ShrineRot"]] '",
 						"inline": true
 					},
 					{
