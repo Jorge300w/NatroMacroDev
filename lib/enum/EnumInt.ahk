@@ -366,4 +366,7 @@
 	, "prioritylistnumeric"
 	, "dayOrNight"
 	, "CheckNight"
+	, "ViciousHopCheck"
+	, "ViciousHopServers"
+	, "ViciousHopInterval"
 ]

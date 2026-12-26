@@ -31,6 +31,7 @@ You should have received a copy of the license along with Natro Macro. If not, p
 #Include "nowUnix.ahk"
 #Include "ErrorHandling.ahk"
 #Include "HashFile.ahk"
+#Include "nm_Profiles.ahk"
 
 #Warn VarUnset, Off
 
@@ -115,6 +116,8 @@ OnMessage(0x0020, nm_WM_SETCURSOR)
 VersionID := "1.1.2"
 
 HeartbeatMuted := 0, CurrentTask := ""
+HopActive := 0, HopHiveSlot := 0 ; see nm_ViciousHop.ahk
+global ViciousHopCheck, ViciousHopServers, ViciousHopInterval, LastViciousHop ; config is loaded with dynamic references, which can't create variables
 
 ;initial load warnings
 if (A_ScreenDPI != 96)
@@ -257,6 +260,7 @@ nm_importPatterns()
 			Gdip_ImageSearch(*) => ""
 			Gdip_BitmapFromBase64(*) => ""
 			nm_CameraRotation(param1, param2) => ""
+			nm_SeekTokens(param1, param2) => ""
 
 			' pattern '
 
@@ -613,6 +617,11 @@ nm_importConfig()
 		, "StingerCloverCheck", 1
 		, "StingerDailyBonusCheck", 0
 		, "VBLastKilled", 1
+		, "ViciousHopCheck", 0
+		, "ViciousHopServers", 10
+		, "ViciousHopInterval", 60
+		, "LastViciousHop", 1
+		, "HopActive", 0
 		, "MondoSecs", 120
 		, "NormalMemoryMatchCheck", 0
 		, "LastNormalMemoryMatch", 1
@@ -904,6 +913,8 @@ nm_importConfig()
 		, "TimerX", 150
 		, "TimerY", 150
 		, "TimersOpen", 0)
+
+	ConfigDefaults := config ; also used by profiles
 
 	local k, v, i, j
 	for k,v in config ; load the default values as globals, will be overwritten if a new value exists when reading
@@ -2029,6 +2040,8 @@ nm_importManualPlanters()
 		, "MSlot3Cycle8AutoFull", "Timed"
 		, "MSlot3Cycle9AutoFull", "Timed")
 
+	ManualPlanterDefaults := ManualPlanters ; also used by profiles
+
 	local k, v, i, j
 	for k,v in ManualPlanters ; load the default values as globals, will be overwritten if a new value exists when reading
 		for i,j in v
@@ -2106,6 +2119,7 @@ VBReasons := {
 	youDied: "You Died",
 	otherPlayer: "Killed by other player",
 	timeout: "Timeout",
+	disconnected: "Disconnected",
 	killed: "Killed"
 }
 CUSTOM_CURSOR := 1
@@ -2794,7 +2808,8 @@ MainGui.SetFont("w700")
 MainGui.Add("GroupBox", "x5 y24 w160 h144", "Hive Tools")
 MainGui.Add("GroupBox", "x5 y168 w160 h62", "Other Tools")
 MainGui.Add("GroupBox", "x170 y24 w160 h62", "Calculators")
-MainGui.Add("GroupBox", "x170 y106 w160 h62", "Roblox FPS Editor")
+MainGui.Add("GroupBox", "x170 y86 w160 h41", "Gather Tools")
+MainGui.Add("GroupBox", "x170 y127 w160 h41", "Roblox FPS Editor")
 MainGui.Add("GroupBox", "x170 y168 w160 h62 vAutoClickerButton", "AutoClicker (" AutoClickerHotkey ")")
 MainGui.Add("GroupBox", "x335 y24 w160 h84", "Macro Tools")
 MainGui.Add("GroupBox", "x335 y108 w160 h60", "Discord Tools")
@@ -2805,17 +2820,22 @@ MainGui.Add("Button", "x10 y40 w150 h40 vBasicEggHatcherButton Disabled", "Gifte
 MainGui.Add("Button", "x10 y82 w150 h40 vBitterberryFeederButton Disabled", "Bitterberry`nAuto-Feeder").OnEvent("Click", nm_BitterberryFeeder)
 MainGui.Add("Button", "x10 y124 w150 h40 vAutoMutatorButton Disabled", "Auto Jelly / SSA Roller").OnEvent("Click", blc_mutations)
 ;other tools
-MainGui.Add("Button", "x10 y184 w150 h42 vGenerateBeeListButton Disabled", "Export Hive Bee List`n(for Hive Builder)").OnEvent("Click", nm_GenerateBeeList)
+MainGui.Add("Button", "x10 y184 w150 h20 vPlanterTimelineButton Disabled", "Planter Timeline").OnEvent("Click", nm_PlanterTimelineGUI)
+MainGui.Add("Button", "x10 y206 w150 h20 vGenerateBeeListButton Disabled", "Export Hive Bee List").OnEvent("Click", nm_GenerateBeeList)
 ;calculators
 MainGui.Add("Button", "x175 y40 w150 h40 vBSSCalculatorsButton Disabled", "BSS Calculators`n(Google Sheets)").OnEvent("Click", nm_BSSCalculators)
+;gather tools
+MainGui.Add("Button", "x175 y102 w150 h20 vTokenSamplesButton Disabled", "Token Samples").OnEvent("Click", nm_TokenSamplesGUI)
 ;fps editor
-MainGui.Add("Button", "x175 y122 w150 h40 vRobloxFPSButton Disabled", "Edit FPS").OnEvent("Click", robloxFPSGui)
+MainGui.Add("Button", "x175 y143 w150 h20 vRobloxFPSButton Disabled", "Edit FPS").OnEvent("Click", robloxFPSGui)
 ;autoclicker
 MainGui.Add("Button", "x175 y184 w150 h42 vAutoClickerGUI Disabled", "AutoClicker`nSettings").OnEvent("Click", nm_AutoClickerButton)
 ;macro tools
 MainGui.Add("Button", "x340 y40 w150 h20 vHotkeyGUI Disabled", "Change Hotkeys").OnEvent("Click", nm_HotkeyGUI)
-MainGui.Add("Button", "x340 y62 w150 h20 vDebugLogGUI Disabled", "Debug Options").OnEvent("Click", nm_DebugLogGUI)
-MainGui.Add("Button", "x340 y84 w150 h20 vAutoStartManagerGUI Disabled", "Auto-Start Manager").OnEvent("Click", nm_AutoStartManager)
+MainGui.Add("Button", "x340 y62 w74 h20 vDebugLogGUI Disabled", "Debug").OnEvent("Click", nm_DebugLogGUI)
+MainGui.Add("Button", "x416 y62 w74 h20 vCheckSetupButton Disabled", "Check Setup").OnEvent("Click", nm_CheckSetupButton)
+MainGui.Add("Button", "x340 y84 w74 h20 vAutoStartManagerGUI Disabled", "Auto-Start").OnEvent("Click", nm_AutoStartManager)
+MainGui.Add("Button", "x416 y84 w74 h20 vProfilesButton Disabled", "Profiles").OnEvent("Click", nm_ProfilesGUI)
 ;discord tools
 MainGui.Add("Button", "x340 y124 w150 h40 vNightAnnouncementGUI Disabled", "Night Detection`nAnnouncement").OnEvent("Click", nm_NightAnnouncementGUI)
 ;reporting
@@ -3107,6 +3127,7 @@ MainGui.Add("GroupBox", "x149 y42 w341 h60 vStingersGroupBox Hidden", "Stingers"
 MainGui.SetFont("s8 cDefault Norm", "Tahoma")
 MainGui.Add("CheckBox", "x217 y43 vStingerCheck Disabled Hidden Checked" StingerCheck, "Kill Vicious Bee").OnEvent("Click", nm_saveStingers)
 (GuiCtrl := MainGui.Add("CheckBox", "x315 y43 vStingerDailyBonusCheck Disabled Hidden Checked" StingerDailyBonusCheck, "Only Daily Bonus")).Section := "Collect", GuiCtrl.OnEvent("Click", nm_saveConfig)
+MainGui.Add("Button", "x436 y42 w50 h16 vViciousHopButton Disabled Hidden", "Hop...").OnEvent("Click", nm_ViciousHopGUI)
 MainGui.Add("Text", "x168 y69 +BackgroundTrans Hidden vTextFields", "Fields:")
 (GuiCtrl := MainGui.Add("CheckBox", "x220 y62 vStingerCloverCheck Disabled Hidden Checked" StingerCloverCheck, "Clover")).Section := "Collect", GuiCtrl.OnEvent("Click", (ctrl, info) => lowBees("Clover", ctrl, info))
 (GuiCtrl := MainGui.Add("CheckBox", "x220 y80 vStingerSpiderCheck Disabled Hidden Checked" StingerSpiderCheck, "Spider")).Section := "Collect", GuiCtrl.OnEvent("Click", (ctrl, info) => lowBees("Spider", ctrl, info))
@@ -3862,6 +3883,7 @@ nm_TabCollectLock(){
 	MainGui["BugrunScorpionsLoot"].Enabled := 0
 	MainGui["BugrunWerewolfLoot"].Enabled := 0
 	MainGui["StingerCheck"].Enabled := 0
+	MainGui["ViciousHopButton"].Enabled := 0
 	MainGui["StingerDailyBonusCheck"].Enabled := 0
 	MainGui["StingerCloverCheck"].Enabled := 0
 	MainGui["StingerSpiderCheck"].Enabled := 0
@@ -3955,6 +3977,7 @@ nm_TabCollectUnLock(){
 	MainGui["BugrunScorpionsLoot"].Enabled := 1
 	MainGui["BugrunWerewolfLoot"].Enabled := 1
 	MainGui["StingerCheck"].Enabled := 1
+	MainGui["ViciousHopButton"].Enabled := 1
 	if (StingerCheck = 1)
 	{
 		MainGui["StingerDailyBonusCheck"].Enabled := 1
@@ -4369,6 +4392,9 @@ nm_TabMiscLock(){
 	MainGui["HotkeyGUI"].Enabled := 0
 	MainGui["DebugLogGUI"].Enabled := 0
 	MainGui["AutoStartManagerGUI"].Enabled := 0
+	MainGui["CheckSetupButton"].Enabled := 0
+	MainGui["ProfilesButton"].Enabled := 0
+	MainGui["TokenSamplesButton"].Enabled := 0
 	MainGui["NightAnnouncementGUI"].Enabled := 0
 	MainGui["ReportBugButton"].Enabled := 0
 	MainGui["MakeSuggestionButton"].Enabled := 0
@@ -4384,6 +4410,10 @@ nm_TabMiscUnLock(){
 	MainGui["HotkeyGUI"].Enabled := 1
 	MainGui["DebugLogGUI"].Enabled := 1
 	MainGui["AutoStartManagerGUI"].Enabled := 1
+	MainGui["ProfilesButton"].Enabled := 1
+	MainGui["TokenSamplesButton"].Enabled := 1
+	MainGui["PlanterTimelineButton"].Enabled := 1
+	MainGui["CheckSetupButton"].Enabled := 1
 	MainGui["NightAnnouncementGUI"].Enabled := 1
 	MainGui["ReportBugButton"].Enabled := 1
 	MainGui["MakeSuggestionButton"].Enabled := 1
@@ -5020,7 +5050,7 @@ nm_CollectKillButton(GuiCtrl, *){
 		,"BugrunInterruptCheck","TextLoot","TextKill","TextLineBugRun1","TextLineBugRun2"
 		,"BugrunLadybugsLoot","BugrunRhinoBeetlesLoot","BugrunSpiderLoot","BugrunMantisLoot","BugrunScorpionsLoot","BugrunWerewolfLoot"
 		,"BugrunLadybugsCheck","BugrunRhinoBeetlesCheck","BugrunSpiderCheck","BugrunMantisCheck","BugrunScorpionsCheck","BugrunWerewolfCheck"
-		,"StingersGroupBox","StingerCheck","StingerDailyBonusCheck","TextFields","StingerCloverCheck","StingerSpiderCheck","StingerCactusCheck","StingerRoseCheck","StingerMountainTopCheck","StingerPepperCheck"
+		,"StingersGroupBox","StingerCheck","StingerDailyBonusCheck","ViciousHopButton","TextFields","StingerCloverCheck","StingerSpiderCheck","StingerCactusCheck","StingerRoseCheck","StingerMountainTopCheck","StingerPepperCheck"
 		,"BossesGroupBox","TunnelBearCheck","KingBeetleCheck","CocoCrabCheck","StumpSnailCheck","CommandoCheck","TunnelBearBabyCheck","KingBeetleBabyCheck"
 		,"BabyLovePicture1","BabyLovePicture2","KingBeetleAmuletMode","ShellAmuletMode","KingBeetleAmuPicture","ShellAmuPicture","KingBeetleAmuletModeText","ShellAmuletModeText"
 		,"ChickLevelTextLabel","ChickLevelText","ChickLevel","SnailHPText","SnailHealthEdit","SnailHealthText","ChickHPText","ChickHealthEdit","ChickHealthText","SnailTimeText","SnailTimeUpDown","ChickTimeText","ChickTimeUpDown"
@@ -11591,6 +11621,9 @@ nm_copyDebugLog(param:="", *) {
 	header("Detected Problems")
 	DetectedProblems()
 
+	header("Setup Problems")
+	SetupProblems()
+
 	header("Recent Issues")
 	RecentIssues()
 
@@ -11712,6 +11745,12 @@ nm_copyDebugLog(param:="", *) {
 
 		return '`n' issues '`n> Total: ' totalissues
 	}
+	SetupProblems(){
+		text := ''
+		for problem in nm_CheckSetup()
+			text .= '`n- ' StrReplace(problem, '"', "'")
+		return text ? text : '`n<None>'
+	}
 	RecentErrors(){
 		if !(errors := ErrorLog.Tail(5))
 			return '`n<None>'
@@ -11811,7 +11850,8 @@ nm_MainLoop(){
 	global CurrentTask
 	try {
 		Loop {
-			task := Mod(task, priorityList.Length) + 1
+			if ((task := Mod(task, priorityList.Length) + 1) = 1) ; once per cycle
+				CurrentTask := "Vicious Hop", nm_ViciousHop()
 			(%"nm_" (CurrentTask := priorityList[task])%)()
 		}
 	} finally {
@@ -11843,6 +11883,7 @@ nm_RecoverMainLoop(){
 
 	nm_setStatus("Error", "Main Loop Crash in " CurrentTask "`nContinuing with the next task")
 	SetKeyDelay 100+KeyDelay ; thread setting, same as in start()
+	nm_EndViciousHop()
 	DisconnectCheck()
 	nm_MainLoop()
 }
@@ -11853,6 +11894,9 @@ nm_RecoverMainLoop(){
 #Include "%A_ScriptDir%\..\lib"
 #Include "nm_OpenMenu.ahk"
 #Include "nm_InventorySearch.ahk"
+#Include "nm_ViciousHop.ahk"
+#Include "nm_PlanterTimeline.ahk"
+#Include "nm_TokenSamples.ahk"
 ;interrupts
 nm_MondoInterrupt() => (utc_min := FormatTime(A_NowUTC, "m"), now := nowUnix(),
 	((MondoBuffCheck = 1) && ((utc_min<14 && (now-LastMondoBuff)>960 && MondoAction="Kill")
@@ -18270,6 +18314,7 @@ nm_createWalk(movement, name:="", vars:="") ; this function generates the 'walk'
 	#Include "Gdip_ImageSearch.ahk"
 	#Include "HyperSleep.ahk"
 	#Include "Roblox.ahk"
+	#Include "TokenSeeker.ahk"
 	'
 	)
 
@@ -19100,17 +19145,8 @@ DisconnectCheck(testCheck := 0)
 			nm_setStatus("Completed", "Reconnect`nTime: " duration " - Attempts: " i)
 			Sleep 500
 
-			LastClock:=nowUnix()
-			IniWrite LastClock, "settings\nm_config.ini", "Collect", "LastClock"
-			if (beesmasActive)
-			{
-				LastGingerbread += ReconnectDuration ? ReconnectDuration : 300
-				IniWrite LastGingerbread, "settings\nm_config.ini", "Collect", "LastGingerbread"
-			}
-			Loop 3 {
-				PlanterHarvestTime%A_Index% += PlanterName%A_Index% ? (ReconnectDuration ? ReconnectDuration : 300) : 0
-				IniWrite PlanterHarvestTime%A_Index%, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" A_Index
-			}
+			nm_AddOfflineTime(ReconnectDuration)
+			nm_HopReturned()
 
 			if (server > 1) ; swap PrivServer and FallbackServer - original PrivServer probably has an issue
 			{
@@ -19217,6 +19253,22 @@ ShellRun(prms*)
 
 	; IShellDispatch2.ShellExecute
 	shell.ShellExecute(prms*)
+}
+; delays everything that only progresses in game, after 'duration' seconds outside of it
+nm_AddOfflineTime(duration)
+{
+	global LastClock, LastGingerbread, PlanterHarvestTime1, PlanterHarvestTime2, PlanterHarvestTime3
+	LastClock:=nowUnix()
+	IniWrite LastClock, "settings\nm_config.ini", "Collect", "LastClock"
+	if (beesmasActive)
+	{
+		LastGingerbread += duration ? duration : 300
+		IniWrite LastGingerbread, "settings\nm_config.ini", "Collect", "LastGingerbread"
+	}
+	Loop 3 {
+		PlanterHarvestTime%A_Index% += PlanterName%A_Index% ? (duration ? duration : 300) : 0
+		IniWrite PlanterHarvestTime%A_Index%, "settings\nm_config.ini", "Planters", "PlanterHarvestTime" A_Index
+	}
 }
 nm_claimHiveSlot(){
 	global KeyDelay, FwdKey, RightKey, LeftKey, BackKey, ZoomOut, HiveSlot, HiveConfirmed, SC_E, SC_Esc, SC_R, SC_Enter, bitmaps
@@ -19409,7 +19461,8 @@ nm_claimHiveSlot(){
 	HiveConfirmed := 1
 	;update hive slot
 	MainGui["HiveSlot"].Text := HiveSlot
-	IniWrite HiveSlot, "settings\nm_config.ini", "Settings", "HiveSlot"
+	if !HopActive ; slots claimed in other servers are not the user's choice
+		IniWrite HiveSlot, "settings\nm_config.ini", "Settings", "HiveSlot"
 	nm_setStatus("Claimed", "Hive Slot " HiveSlot)
 	MouseMove windowX+350, windowY+offsetY+100
 
@@ -19580,12 +19633,13 @@ nm_ViciousBee(){
  */
 nm_locateVB(){ 
 	global VBfieldStart, VBStart := nowUnix(), fieldsChecked := 0, attackingVB := 0
+	hopping := HopActive
 	; don't run if disabled or only daily bonus
 	if (StingerCheck=0) || (StingerDailyBonusCheck=1 && (VBStart-VBLastKilled)<79200) {
 		return -1 
 	}
 
-	static VBData := [
+	VBData := [ ; not static, because the enabled fields can be changed by remote control
 		{ field: "Pepper", enabled: StingerPepperCheck
 		, bees: 35
 		, reps: 1
@@ -19650,9 +19704,12 @@ nm_locateVB(){
 	{
 		if !data.enabled || data.bees > HiveBees
 			continue
+		; a disconnect ended the Vicious Hop, so the Vicious Bee is in a different server
+		if (hopping && !HopActive)
+			return VBEnd({ result: VBResults.failed, reason: VBReasons.disconnected })
 		; This is built into the game
 		if (nowUnix() - VBStart) > 300
-			return VBEnd('Timeout - 5 minute limit')
+			return VBEnd({ result: VBResults.failed, reason: VBReasons.timeout })
 
 		fieldsChecked++
 		global VBfieldStart := nowUnix()
@@ -23816,6 +23873,7 @@ start(*){
 				nm_setStatus("Warning","`nAnnounce Guiding Star is enabled. Make sure you are in a private server.")
 	}
 	ActivateRoblox()
+	nm_EndViciousHop() ; the macro may have been stopped or restarted during a hop
 	disconnectCheck()
 	nm_setShiftLock(0)
 	offsetY := GetYOffset((hRoblox := GetRobloxHWND()), &offsetfail)

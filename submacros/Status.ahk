@@ -647,6 +647,9 @@ settings["HoneyUpdateSSCheck"] := {enum: 363, type: "int", section: "Status", re
 settings["StickerStackVoucher"] := {enum: 364, type: "int", section: "Boost", regex: "i)^(0|1)$"}
 settings["MGatherPlanterLoot"] := {enum: 365, type: "int", section: "Planters", regex: "i)^(0|1)$"}
 settings["PriorityListNumeric"] := {enum: 366, type: "int", section: "Settings", regex: "i)^[1-8]{8}$"}
+settings["ViciousHopCheck"] := {enum: 369, type: "int", section: "Collect", regex: "i)^(0|1)$"}
+settings["ViciousHopServers"] := {enum: 370, type: "int", section: "Collect", regex: "i)^([1-9]|[1-4][0-9]|50)$"}
+settings["ViciousHopInterval"] := {enum: 371, type: "int", section: "Collect", regex: "i)^([1-9][0-9]|[1-9][0-9]{2}|1[0-3][0-9]{2}|14[0-3][0-9]|1440)$"}
 
 
 bitmaps := Map()
